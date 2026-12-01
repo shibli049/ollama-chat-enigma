@@ -56,6 +56,17 @@ class ChatControllerIntegrationTest {
         assertThat(ollama.takeRequest().getBody().readUtf8()).contains("\"content\":\"Hi\"");
     }
 
+    @Test
+    void reportsAServerErrorWhenOllamaFails() {
+        ollama.enqueue(new MockResponse().setResponseCode(404).setBody("{\"error\":\"model not found\"}"));
+
+        client.post().uri("/api/chat")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"prompt\":\"Hi\",\"messages\":[]}")
+                .exchange()
+                .expectStatus().is5xxServerError();
+    }
+
     private static MockWebServer startServer() {
         try {
             MockWebServer server = new MockWebServer();
