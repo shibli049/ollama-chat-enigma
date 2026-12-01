@@ -11,6 +11,8 @@ import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.test.StepVerifier;
@@ -101,6 +103,38 @@ class OllamaServiceTest {
         assertThat(messages).hasSize(OllamaService.MAX_HISTORY_SIZE + 1);
         assertThat(messages.get(0).get("content").asText()).isEqualTo("m50");
         assertThat(messages.get(messages.size() - 1).get("content").asText()).isEqualTo("latest");
+    }
+
+    @ParameterizedTest(name = "{0} history messages -> keeps {1}, oldest kept m{2}")
+    @CsvSource({
+            "99, 99, 0",
+            "100, 100, 0",
+            "101, 100, 1",
+    })
+    void trimsHistoryExactlyAtTheLimit(int historySize, int kept, int oldestKept) throws Exception {
+        enqueueStream();
+        List<Message> history = new ArrayList<>();
+        IntStream.range(0, historySize).forEach(i -> history.add(new Message("user", "m" + i)));
+
+        service.chat(request("latest", history)).blockLast();
+
+        JsonNode messages = body(ollama.takeRequest()).get("messages");
+        assertThat(messages).hasSize(kept + 1);
+        assertThat(messages.get(0).get("content").asText()).isEqualTo("m" + oldestKept);
+    }
+
+    @Test
+    void forwardsTheRequestedModelAndStreamFlag() throws Exception {
+        enqueueStream();
+        ChatRequest request = request("hi", new ArrayList<>());
+        request.setModel("qwen2.5-coder:1.5b");
+        request.setStream(false);
+
+        service.chat(request).blockLast();
+
+        JsonNode sent = body(ollama.takeRequest());
+        assertThat(sent.get("model").asText()).isEqualTo("qwen2.5-coder:1.5b");
+        assertThat(sent.get("stream").asBoolean()).isFalse();
     }
 
     @Test
