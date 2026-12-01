@@ -7,6 +7,26 @@ describe('ChatMessage', () => {
     expect(screen.getByText('world').tagName).toBe('STRONG');
   });
 
+  it('aligns user messages right and assistant replies left', () => {
+    render(
+      <>
+        <ChatMessage message={{ role: 'user', content: 'from me' }} />
+        <ChatMessage message={{ role: 'assistant', content: 'from model' }} />
+      </>
+    );
+    expect(screen.getByText('from me').closest('.justify-end')).not.toBeNull();
+    expect(screen.getByText('from me').closest('.justify-start')).toBeNull();
+    expect(screen.getByText('from model').closest('.justify-start')).not.toBeNull();
+    expect(screen.getByText('from model').closest('.justify-end')).toBeNull();
+  });
+
+  it('shows think tags typed by the user as plain text', () => {
+    const { container } = render(<ChatMessage message={{ role: 'user', content: 'what does <think>x</think> mean' }} />);
+    expect(screen.queryByText('Show reasoning')).not.toBeInTheDocument();
+    expect(container.textContent).toContain('x');
+    expect(container.querySelector('details')).toBeNull();
+  });
+
   it('renders a plain assistant reply without a reasoning block', () => {
     render(<ChatMessage message={{ role: 'assistant', content: 'plain reply' }} />);
     expect(screen.getByText('plain reply')).toBeInTheDocument();
@@ -26,12 +46,21 @@ describe('ChatMessage', () => {
     expect(screen.getByText('Only answer')).toBeInTheDocument();
   });
 
-  it('highlights fenced code with a language', () => {
+  it('syntax-highlights fenced code with a language', () => {
     const { container } = render(
-      <ChatMessage message={{ role: 'assistant', content: '```js\nconst x = 1;\n```' }} />
+      <ChatMessage message={{ role: 'assistant', content: '```js\nconst a = 1;\nconst b = 2;\n```' }} />
     );
-    expect(container.querySelector('code.language-js')).not.toBeNull();
-    expect(container.textContent).toContain('const x = 1;');
+    const code = container.querySelector('code.language-js');
+    const keywords = [...code.querySelectorAll('.token')].filter((t) => t.textContent === 'const');
+    expect(keywords).toHaveLength(2);
+    // Only the final newline is trimmed; the line break between statements stays.
+    expect(code.textContent).toBe('const a = 1;\nconst b = 2;');
+  });
+
+  it('leaves fenced code without a language unhighlighted', () => {
+    const { container } = render(<ChatMessage message={{ role: 'assistant', content: '```\nplain block\n```' }} />);
+    expect(container.querySelector('.token')).toBeNull();
+    expect(container.textContent).toContain('plain block');
   });
 
   it('keeps inline code plain', () => {
