@@ -86,6 +86,21 @@ npm run test:coverage
 
 Run `mvn clean verify` from a clean build: JaCoCo appends to `target/jacoco.exec`, so a run without `clean` can report coverage left over from earlier runs.
 
+### Mutation testing
+
+Coverage only shows which code ran. Mutation testing checks whether the tests would notice if that code broke. It plants small bugs (flips a condition, drops a call, empties a string) and expects a test to fail for each one. Both suites fail below an 80% mutation score.
+
+```bash
+# Backend: PIT; report in target/pit-reports/index.html
+mvn -Dskip.npm -Dskip.installnodenpm test-compile org.pitest:pitest-maven:mutationCoverage
+
+# Frontend: Stryker; report in frontend/reports/mutation/index.html
+cd frontend
+npm run test:mutation
+```
+
+When a mutant survives, add a test that checks the behavior it changed. If the mutant only changes styling or text, or can't change behavior at all, mark the code with `// Stryker disable ... : <reason>` instead of writing a test that only pins the value.
+
 To check the model's answers themselves against a real Ollama, see [evals/README.md](evals/README.md). That suite is opt-in and never blocks a build.
 
 
