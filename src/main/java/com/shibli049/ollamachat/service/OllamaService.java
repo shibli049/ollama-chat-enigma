@@ -12,28 +12,33 @@ import java.util.List;
 
 @Service
 public class OllamaService {
+    static final int MAX_HISTORY_SIZE = 100;
+
     private final WebClient webClient;
-    private static final int MAX_HISTORY_SIZE = 100;
 
     public OllamaService(WebClient ollamaWebClient) {
         this.webClient = ollamaWebClient;
     }
 
+    /**
+     * Sends the chat history plus the new prompt to Ollama and streams the reply.
+     * The caller sends prior history only; the prompt is appended here exactly once.
+     */
     public Flux<ChatResponse> chat(ChatRequest request) {
-        // Limit history size
-        final List<Message> messages;
-        if (request.getMessages().size() > MAX_HISTORY_SIZE) {
-            var requestMessages = request.getMessages();
-            messages = new ArrayList<>(requestMessages.subList(requestMessages.size() - MAX_HISTORY_SIZE, requestMessages.size()));
-            request.setMessages(messages);
-        } else {
-            messages = request.getMessages();
-        }
+        List<Message> history = request.getMessages() == null ? List.of() : request.getMessages();
+        int from = Math.max(0, history.size() - MAX_HISTORY_SIZE);
 
+        List<Message> messages = new ArrayList<>(history.subList(from, history.size()));
         messages.add(new Message("user", request.getPrompt()));
+
+        ChatRequest ollamaRequest = new ChatRequest();
+        ollamaRequest.setModel(request.getModel());
+        ollamaRequest.setStream(request.isStream());
+        ollamaRequest.setMessages(messages);
+
         return webClient.post()
                 .uri("/api/chat")
-                .bodyValue(request)
+                .bodyValue(ollamaRequest)
                 .retrieve()
                 .bodyToFlux(ChatResponse.class);
     }
