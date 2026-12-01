@@ -71,6 +71,23 @@ npm run dev
 
 The application will be available at `http://localhost:5173`
 
+## Testing
+
+Tests don't need Ollama. The backend replays recorded Ollama NDJSON from a stub HTTP server (OkHttp `MockWebServer`). The frontend mocks `fetch` with a streamed response. Both builds fail if coverage drops below 80%.
+
+```bash
+# Backend: JUnit + JaCoCo gate (80% line and branch); report in target/site/jacoco
+mvn clean verify -Dskip.npm -Dskip.installnodenpm
+
+# Frontend: Vitest + Testing Library (80% thresholds); report in frontend/coverage
+cd frontend
+npm run test:coverage
+```
+
+Run `mvn clean verify` from a clean build: JaCoCo appends to `target/jacoco.exec`, so a run without `clean` can report coverage left over from earlier runs.
+
+To check the model's answers themselves against a real Ollama, see [evals/README.md](evals/README.md). That suite is opt-in and never blocks a build.
+
 
 ## License
 
