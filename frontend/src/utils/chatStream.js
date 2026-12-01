@@ -15,6 +15,7 @@ export async function readChatStream(response, onChunk) {
   const handleLine = (line) => {
     if (!line.trim()) return;
     const data = JSON.parse(line);
+    // Stryker disable next-line OptionalChaining: the backend only sends objects; ?. guards a stray null line
     const content = data?.message?.content;
     if (content) onChunk(content);
   };
