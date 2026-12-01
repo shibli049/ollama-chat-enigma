@@ -30,6 +30,7 @@ describe('App', () => {
 
     await sendMessage('Hi');
 
+    expect(screen.getByPlaceholderText('Type your message here...')).toHaveValue('');
     expect(await screen.findByText('Hello there!')).toBeInTheDocument();
     expect(screen.getByText('Show reasoning')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Thinking...')).not.toBeInTheDocument());
@@ -52,6 +53,8 @@ describe('App', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [url, options] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/chat');
+    expect(options.method).toBe('POST');
+    expect(options.headers).toEqual({ 'Content-Type': 'application/json' });
     expect(JSON.parse(options.body)).toEqual({
       prompt: 'next',
       messages: [
@@ -71,6 +74,20 @@ describe('App', () => {
 
     resolve(streamResponse([toNdjson(ollamaChunks)]));
     await waitFor(() => expect(screen.queryByText('Thinking...')).not.toBeInTheDocument());
+  });
+
+  it('scrolls to the newest message as the reply streams in', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    fetchMock.mockResolvedValue(streamResponse([toNdjson(ollamaChunks)]));
+    render(<App />);
+    const callsAfterMount = scroll.mock.calls.length;
+
+    await sendMessage('Hi');
+    await screen.findByText('Hello there!');
+
+    expect(scroll.mock.calls.length).toBeGreaterThan(callsAfterMount);
+    expect(scroll).toHaveBeenLastCalledWith({ behavior: 'smooth' });
+    scroll.mockRestore();
   });
 
   it('ignores empty input', async () => {
