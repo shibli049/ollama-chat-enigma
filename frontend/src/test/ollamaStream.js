@@ -8,12 +8,12 @@ export const ollamaChunks = [
 
 export const toNdjson = (chunks) => chunks.map((c) => JSON.stringify(c)).join('\n') + '\n';
 
-// Builds a fetch Response whose body streams the given text pieces in order.
+// Builds a fetch Response whose body streams the given pieces (strings or raw bytes) in order.
 export function streamResponse(pieces, init = {}) {
   const encoder = new TextEncoder();
   const body = new ReadableStream({
     start(controller) {
-      pieces.forEach((p) => controller.enqueue(encoder.encode(p)));
+      pieces.forEach((p) => controller.enqueue(typeof p === 'string' ? encoder.encode(p) : p));
       controller.close();
     },
   });

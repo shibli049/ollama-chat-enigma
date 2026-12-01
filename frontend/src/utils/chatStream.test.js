@@ -29,6 +29,18 @@ describe('readChatStream', () => {
     expect(await collect(streamResponse([text]))).toEqual([]);
   });
 
+  it('decodes a multi-byte character split across network chunks', async () => {
+    const bytes = new TextEncoder().encode(JSON.stringify({ message: { content: 'café 👋' } }) + '\n');
+    const splitAt = bytes.indexOf(0xc3) + 1; // between the two bytes of "é"
+    const parts = await collect(streamResponse([bytes.slice(0, splitAt), bytes.slice(splitAt)]));
+    expect(parts).toEqual(['café 👋']);
+  });
+
+  it('tolerates CRLF line endings and whitespace-only lines', async () => {
+    const text = '\r\n' + JSON.stringify({ message: { content: 'ok' } }) + '\r\n   \n';
+    expect(await collect(streamResponse([text]))).toEqual(['ok']);
+  });
+
   it('rejects when the server responds with an error status', async () => {
     const response = new Response('boom', { status: 502 });
     await expect(readChatStream(response, () => {})).rejects.toThrow('status 502');
