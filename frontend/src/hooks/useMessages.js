@@ -4,10 +4,12 @@ export const useMessages = () => {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
 
+  // Stryker disable ArrayDeclaration: any constant dependency list still runs once on mount
   useEffect(() => {
     const storedMessages = localStorage.getItem('chatMessages');
     if (storedMessages) setMessages(JSON.parse(storedMessages));
   }, []);
+  // Stryker restore ArrayDeclaration
 
   const addMessage = (message) => {
     if (!message.timestamp) {
