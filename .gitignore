@@ -277,3 +277,6 @@ dist
 .ionide
 
 # End of https://www.toptal.com/developers/gitignore/api/java,node,intellij+all,visualstudiocode
+
+### Local plans (not committed) ###
+.plans/
