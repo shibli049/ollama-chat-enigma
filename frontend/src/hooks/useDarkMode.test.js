@@ -1,8 +1,11 @@
 import { renderHook, act } from '@testing-library/react';
 import { useDarkMode } from './useDarkMode';
 
-const mockSystemDark = (matches) => {
-  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches });
+// Answers only the dark-scheme query, so asking the wrong question reads as "not dark".
+const mockSystemDark = (isDark) => {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: isDark && query === '(prefers-color-scheme: dark)',
+  }));
 };
 
 describe('useDarkMode', () => {
