@@ -280,3 +280,7 @@ dist
 
 ### Local plans (not committed) ###
 .plans/
+
+### Mutation testing reports ###
+frontend/reports/
+.stryker-tmp/
