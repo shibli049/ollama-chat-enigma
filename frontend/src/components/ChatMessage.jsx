@@ -6,7 +6,7 @@ import { parseMessage } from '../utils/messageUtils';
 // Fenced blocks with a language get syntax highlighting; everything else stays plain <code>.
 // eslint-disable-next-line no-unused-vars
 export function CodeBlock({ node, inline, className, children, ...props }) {
-  const match = /language-(\w+)/.exec(className || '');
+  const match = className?.match(/language-(\w+)/);
   return !inline && match ? (
     <SyntaxHighlighter
       style={vscDarkPlus}
@@ -25,49 +25,39 @@ const markdownComponents = { code: CodeBlock };
 
 export const ChatMessage = ({ message }) => {
   const isUser = message.role === 'user';
+  // Only model output carries <think> reasoning; user text is shown as typed.
+  const { reasoning, answer } = isUser
+    ? { reasoning: '', answer: message.content }
+    : parseMessage(message.content);
 
-  if (message.role === 'assistant' && message.content.includes('<think>')) {
-    const { reasoning, answer } = parseMessage(message.content);
-    return (
-      <div className="flex justify-center">
-        <div className="w-full max-w-[60%]">
-          <div className="flex justify-start w-full">
-            <div className="w-full rounded-lg p-4 shadow-sm bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200">
-              {reasoning && (
-                <details className="mb-2 border rounded p-2 bg-gray-100 dark:bg-gray-700 dark:border-gray-600">
-                  <summary className="cursor-pointer font-bold">Show reasoning</summary>
-                  <ReactMarkdown
-                    className="mt-2 text-sm text-gray-700 dark:text-gray-300"
-                    components={markdownComponents}
-                  >
-                    {reasoning}
-                  </ReactMarkdown>
-                </details>
-              )}
-              <ReactMarkdown
-                className="border-t dark:border-gray-700 pt-2 prose prose-sm dark:prose-invert"
-                components={markdownComponents}
-              >
-                {answer}
-              </ReactMarkdown>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // Stryker disable all: Tailwind styling of the bubble, not behaviour
+  const bubbleClass = isUser
+    ? 'max-w-[75%] bg-blue-100 dark:bg-blue-900 border border-blue-200 dark:border-blue-800 text-gray-800 dark:text-gray-200 prose prose-sm dark:prose-invert'
+    : 'w-full bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200';
+  const answerClass = isUser
+    ? undefined
+    : `prose prose-sm dark:prose-invert ${reasoning ? 'border-t dark:border-gray-700 pt-2' : ''}`;
+  const bubbleClassName = `rounded-lg p-4 shadow-sm ${bubbleClass}`;
+  // Stryker restore all
 
   return (
     <div className="flex justify-center">
       <div className="w-full max-w-[60%]">
         <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} w-full`}>
-          <div className={`${!isUser && 'w-full'} rounded-lg p-4 shadow-sm ${
-            isUser
-              ? 'max-w-[75%] bg-blue-100 dark:bg-blue-900 border border-blue-200 dark:border-blue-800 text-gray-800 dark:text-gray-200 prose prose-sm dark:prose-invert'
-              : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200'
-          }`}>
-            <ReactMarkdown components={markdownComponents}>
-              {message.content}
+          <div className={bubbleClassName}>
+            {reasoning && (
+              <details className="mb-2 border rounded p-2 bg-gray-100 dark:bg-gray-700 dark:border-gray-600">
+                <summary className="cursor-pointer font-bold">Show reasoning</summary>
+                <ReactMarkdown
+                  className="mt-2 text-sm text-gray-700 dark:text-gray-300"
+                  components={markdownComponents}
+                >
+                  {reasoning}
+                </ReactMarkdown>
+              </details>
+            )}
+            <ReactMarkdown className={answerClass} components={markdownComponents}>
+              {answer}
             </ReactMarkdown>
           </div>
         </div>
