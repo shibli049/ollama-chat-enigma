@@ -7,7 +7,7 @@ import { ChatMessage } from './components/ChatMessage';
 import { ChatInput } from './components/ChatInput';
 import { useMessages } from './hooks/useMessages';
 import { useDarkMode } from './hooks/useDarkMode';
-import { MoonIcon, SunIcon } from '@heroicons/react/24/solid';
+import { readChatStream } from './utils/chatStream';
 
 function App() {
   const [input, setInput] = useState('');
@@ -36,7 +36,7 @@ function App() {
     setMessages(prev => [...prev, assistantMessage].sort((a, b) => a.timestamp - b.timestamp));
 
     try {
-      // Prepare chat history for the API
+      // Prior history only: the backend appends the prompt as the new user turn.
       const chatHistory = messages.map(msg => ({
         role: msg.role,
         content: msg.content
@@ -47,32 +47,18 @@ function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           prompt: input,
-          messages: [...chatHistory, { role: 'user', content: input }]
+          messages: chatHistory
         }),
       });
 
-      const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = new TextDecoder().decode(value);
-        const lines = chunk.split('\n').filter(Boolean);
-
-        for (const line of lines) {
-          const data = JSON.parse(line);
-          if(!data && !data.message && !data.message.content) {
-            continue;
-          }
-
-          assistantMessage.content += data.message.content;
-          setMessages(prev => {
-            const updated = prev.map((msg, i) => i === prev.length - 1 ? assistantMessage : msg);
-            localStorage.setItem('chatMessages', JSON.stringify(updated));
-            return updated;
-          });
-        }
-      }
+      await readChatStream(response, (content) => {
+        assistantMessage = { ...assistantMessage, content: assistantMessage.content + content };
+        setMessages(prev => {
+          const updated = prev.map((msg, i) => i === prev.length - 1 ? assistantMessage : msg);
+          localStorage.setItem('chatMessages', JSON.stringify(updated));
+          return updated;
+        });
+      });
     } catch (error) {
       console.error('Error:', error);
     } finally {
