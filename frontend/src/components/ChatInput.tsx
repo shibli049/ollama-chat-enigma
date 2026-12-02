@@ -1,7 +1,16 @@
 import { PaperAirplaneIcon } from '@heroicons/react/24/solid';
 
-export const ChatInput = ({ input, setInput, isLoading, onSubmit }) => {
-  const handleKeyDown = (e) => {
+import type { KeyboardEvent, SyntheticEvent } from 'react';
+
+interface ChatInputProps {
+  input: string;
+  setInput: (input: string) => void;
+  isLoading: boolean;
+  onSubmit: (e: SyntheticEvent) => void;
+}
+
+export const ChatInput = ({ input, setInput, isLoading, onSubmit }: ChatInputProps) => {
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !input.includes('\n')) {      
       e.preventDefault();
       onSubmit(e);

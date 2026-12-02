@@ -2,10 +2,10 @@ import { renderHook, act } from '@testing-library/react';
 import { useDarkMode } from './useDarkMode';
 
 // Answers only the dark-scheme query, so asking the wrong question reads as "not dark".
-const mockSystemDark = (isDark) => {
+const mockSystemDark = (isDark: boolean) => {
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
     matches: isDark && query === '(prefers-color-scheme: dark)',
-  }));
+  }) as MediaQueryList);
 };
 
 describe('useDarkMode', () => {

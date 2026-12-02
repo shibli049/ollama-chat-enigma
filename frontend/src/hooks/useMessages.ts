@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
+import type { Message } from '../types';
 
 export const useMessages = () => {
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   // Stryker disable ArrayDeclaration: any constant dependency list still runs once on mount
@@ -11,11 +12,11 @@ export const useMessages = () => {
   }, []);
   // Stryker restore ArrayDeclaration
 
-  const addMessage = (message) => {
+  const addMessage = (message: Message) => {
     if (!message.timestamp) {
       message.timestamp = Date.now();
     }
-    const updatedMessages = [...messages, message].sort((a, b) => a.timestamp - b.timestamp);
+    const updatedMessages = [...messages, message].sort((a, b) => a.timestamp! - b.timestamp!);
     setMessages(updatedMessages);
     localStorage.setItem('chatMessages', JSON.stringify(updatedMessages));
   };

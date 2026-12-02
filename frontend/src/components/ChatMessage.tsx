@@ -1,11 +1,20 @@
 import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import type { ReactNode } from 'react';
+import type { CodeProps } from 'react-markdown/lib/ast-to-react';
 import { parseMessage } from '../utils/messageUtils';
+import type { Message } from '../types';
+
+// node is optional so CodeBlock can also be rendered outside react-markdown. react-markdown
+// never sets style on code, and a code style would clash with SyntaxHighlighter's theme map.
+type CodeBlockProps = Omit<CodeProps, 'node' | 'children' | 'style'> & {
+  node?: CodeProps['node'];
+  children?: ReactNode;
+};
 
 // Fenced blocks with a language get syntax highlighting; everything else stays plain <code>.
-// eslint-disable-next-line no-unused-vars
-export function CodeBlock({ node, inline, className, children, ...props }) {
+export function CodeBlock({ node, inline, className, children, ...props }: CodeBlockProps) {
   const match = className?.match(/language-(\w+)/);
   return !inline && match ? (
     <SyntaxHighlighter
@@ -23,7 +32,7 @@ export function CodeBlock({ node, inline, className, children, ...props }) {
 
 const markdownComponents = { code: CodeBlock };
 
-export const ChatMessage = ({ message }) => {
+export const ChatMessage = ({ message }: { message: Message }) => {
   const isUser = message.role === 'user';
   // Only model output carries <think> reasoning; user text is shown as typed.
   const { reasoning, answer } = isUser

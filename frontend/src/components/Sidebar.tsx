@@ -1,6 +1,12 @@
 import { PencilSquareIcon, MoonIcon, SunIcon } from '@heroicons/react/24/solid';
 
-export function Sidebar({ onNewChat, isDark, setIsDark }) {
+interface SidebarProps {
+  onNewChat: () => void;
+  isDark: boolean;
+  setIsDark: (isDark: boolean) => void;
+}
+
+export function Sidebar({ onNewChat, isDark, setIsDark }: SidebarProps) {
   return (
     <div className="w-64 bg-gray-800 dark:bg-gray-900 text-white flex flex-col">
       <div className="p-4 border-b border-gray-700 flex items-center gap-2">
