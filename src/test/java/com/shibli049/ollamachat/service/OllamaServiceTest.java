@@ -1,7 +1,7 @@
 package com.shibli049.ollamachat.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shibli049.ollamachat.model.ChatRequest;
 import com.shibli049.ollamachat.model.ChatResponse;
 import com.shibli049.ollamachat.model.Message;
@@ -74,9 +74,9 @@ class OllamaServiceTest {
         JsonNode sent = body(recorded);
         JsonNode messages = sent.get("messages");
         assertThat(messages).hasSize(3);
-        assertThat(messages.get(2).get("role").asText()).isEqualTo("user");
-        assertThat(messages.get(2).get("content").asText()).isEqualTo("second");
-        assertThat(sent.get("model").asText()).isEqualTo("deepseek-r1:1.5b");
+        assertThat(messages.get(2).get("role").asString()).isEqualTo("user");
+        assertThat(messages.get(2).get("content").asString()).isEqualTo("second");
+        assertThat(sent.get("model").asString()).isEqualTo("deepseek-r1:1.5b");
         assertThat(sent.get("stream").asBoolean()).isTrue();
         assertThat(sent.has("prompt")).as("prompt is folded into messages, not sent to Ollama").isFalse();
     }
@@ -101,8 +101,8 @@ class OllamaServiceTest {
 
         JsonNode messages = body(ollama.takeRequest()).get("messages");
         assertThat(messages).hasSize(OllamaService.MAX_HISTORY_SIZE + 1);
-        assertThat(messages.get(0).get("content").asText()).isEqualTo("m50");
-        assertThat(messages.get(messages.size() - 1).get("content").asText()).isEqualTo("latest");
+        assertThat(messages.get(0).get("content").asString()).isEqualTo("m50");
+        assertThat(messages.get(messages.size() - 1).get("content").asString()).isEqualTo("latest");
     }
 
     @ParameterizedTest(name = "{0} history messages -> keeps {1}, oldest kept m{2}")
@@ -120,7 +120,7 @@ class OllamaServiceTest {
 
         JsonNode messages = body(ollama.takeRequest()).get("messages");
         assertThat(messages).hasSize(kept + 1);
-        assertThat(messages.get(0).get("content").asText()).isEqualTo("m" + oldestKept);
+        assertThat(messages.get(0).get("content").asString()).isEqualTo("m" + oldestKept);
     }
 
     @Test
@@ -133,7 +133,7 @@ class OllamaServiceTest {
         service.chat(request).blockLast();
 
         JsonNode sent = body(ollama.takeRequest());
-        assertThat(sent.get("model").asText()).isEqualTo("qwen2.5-coder:1.5b");
+        assertThat(sent.get("model").asString()).isEqualTo("qwen2.5-coder:1.5b");
         assertThat(sent.get("stream").asBoolean()).isFalse();
     }
 
@@ -145,7 +145,7 @@ class OllamaServiceTest {
 
         JsonNode messages = body(ollama.takeRequest()).get("messages");
         assertThat(messages).hasSize(1);
-        assertThat(messages.get(0).get("content").asText()).isEqualTo("hello");
+        assertThat(messages.get(0).get("content").asString()).isEqualTo("hello");
     }
 
     @Test
