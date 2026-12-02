@@ -3,9 +3,15 @@ package com.shibli049.ollamachat.service;
 import com.shibli049.ollamachat.model.ChatRequest;
 import com.shibli049.ollamachat.model.ChatResponse;
 import com.shibli049.ollamachat.model.Message;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -14,10 +20,13 @@ import java.util.List;
 public class OllamaService {
     static final int MAX_HISTORY_SIZE = 100;
 
-    private final WebClient webClient;
+    private static final String ASSISTANT = "assistant";
+    private static final String DONE = "done";
 
-    public OllamaService(WebClient ollamaWebClient) {
-        this.webClient = ollamaWebClient;
+    private final ChatModel chatModel;
+
+    public OllamaService(ChatModel chatModel) {
+        this.chatModel = chatModel;
     }
 
     /**
@@ -25,21 +34,39 @@ public class OllamaService {
      * The caller sends prior history only; the prompt is appended here exactly once.
      */
     public Flux<ChatResponse> chat(ChatRequest request) {
+        Prompt prompt = new Prompt(messagesFor(request),
+                OllamaChatOptions.builder().model(request.getModel()).build());
+
+        if (request.isStream()) {
+            return chatModel.stream(prompt).map(OllamaService::toResponse);
+        }
+        return Mono.fromCallable(() -> chatModel.call(prompt)).map(OllamaService::toResponse).flux();
+    }
+
+    private static List<org.springframework.ai.chat.messages.Message> messagesFor(ChatRequest request) {
         List<Message> history = request.getMessages() == null ? List.of() : request.getMessages();
         int from = Math.max(0, history.size() - MAX_HISTORY_SIZE);
 
-        List<Message> messages = new ArrayList<>(history.subList(from, history.size()));
-        messages.add(new Message("user", request.getPrompt()));
+        List<org.springframework.ai.chat.messages.Message> messages = new ArrayList<>();
+        history.subList(from, history.size()).forEach(m -> messages.add(toSpringAi(m)));
+        messages.add(new UserMessage(request.getPrompt()));
+        return messages;
+    }
 
-        ChatRequest ollamaRequest = new ChatRequest();
-        ollamaRequest.setModel(request.getModel());
-        ollamaRequest.setStream(request.isStream());
-        ollamaRequest.setMessages(messages);
+    private static org.springframework.ai.chat.messages.Message toSpringAi(Message message) {
+        return switch (message.getRole()) {
+            case "user" -> new UserMessage(message.getContent());
+            case ASSISTANT -> new AssistantMessage(message.getContent());
+            case "system" -> new SystemMessage(message.getContent());
+            default -> throw new IllegalArgumentException("Unsupported message role: " + message.getRole());
+        };
+    }
 
-        return webClient.post()
-                .uri("/api/chat")
-                .bodyValue(ollamaRequest)
-                .retrieve()
-                .bodyToFlux(ChatResponse.class);
+    private static ChatResponse toResponse(org.springframework.ai.chat.model.ChatResponse reply) {
+        ChatResponse response = new ChatResponse();
+        response.setModel(reply.getMetadata().getModel());
+        response.setMessage(new Message(ASSISTANT, reply.getResult().getOutput().getText()));
+        response.setDone(Boolean.TRUE.equals(reply.getMetadata().get(DONE)));
+        return response;
     }
 }
