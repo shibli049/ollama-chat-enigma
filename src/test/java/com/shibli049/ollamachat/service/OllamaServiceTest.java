@@ -13,7 +13,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.ai.ollama.OllamaChatModel;
+import org.springframework.ai.ollama.api.OllamaApi;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.test.StepVerifier;
 
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OllamaServiceTest {
 
@@ -36,8 +39,12 @@ class OllamaServiceTest {
     void setUp() throws IOException {
         ollama = new MockWebServer();
         ollama.start();
-        WebClient client = WebClient.builder().baseUrl(ollama.url("/").toString()).build();
-        service = new OllamaService(client);
+        OllamaApi api = OllamaApi.builder().baseUrl(ollama.url("/").toString()).build();
+        OllamaChatModel chatModel = OllamaChatModel.builder()
+                .ollamaApi(api)
+                .options(OllamaChatOptions.builder().model("default-model").build())
+                .build();
+        service = new OllamaService(chatModel);
     }
 
     @AfterEach
@@ -125,7 +132,7 @@ class OllamaServiceTest {
 
     @Test
     void forwardsTheRequestedModelAndStreamFlag() throws Exception {
-        enqueueStream();
+        enqueueSingleReply();
         ChatRequest request = request("hi", new ArrayList<>());
         request.setModel("qwen2.5-coder:1.5b");
         request.setStream(false);
@@ -135,6 +142,70 @@ class OllamaServiceTest {
         JsonNode sent = body(ollama.takeRequest());
         assertThat(sent.get("model").asString()).isEqualTo("qwen2.5-coder:1.5b");
         assertThat(sent.get("stream").asBoolean()).isFalse();
+    }
+
+    @Test
+    void returnsOneCompleteResponse_whenStreamingIsOff() throws Exception {
+        enqueueSingleReply();
+        ChatRequest request = request("hi", new ArrayList<>());
+        request.setStream(false);
+
+        StepVerifier.create(service.chat(request))
+                .assertNext(r -> {
+                    assertThat(r.getMessage().getRole()).isEqualTo("assistant");
+                    assertThat(r.getMessage().getContent()).isEqualTo("<think>simple</think>Hello there!");
+                    assertThat(r.getModel()).isEqualTo("deepseek-r1:1.5b");
+                    assertThat(r.isDone()).isTrue();
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void marksEveryStreamedChunkAsAssistantAndOnlyTheLastAsDone() throws Exception {
+        enqueueStream();
+
+        List<ChatResponse> chunks = service.chat(request("Hi", new ArrayList<>())).collectList().block();
+
+        assertThat(chunks).extracting(r -> r.getMessage().getRole()).containsOnly("assistant");
+        assertThat(chunks).extracting(ChatResponse::isDone).containsExactly(false, false, false, true);
+    }
+
+    @Test
+    void keepsEachHistoryMessageRole() throws Exception {
+        enqueueStream();
+        List<Message> history = new ArrayList<>(List.of(
+                new Message("system", "be brief"),
+                new Message("user", "first"),
+                new Message("assistant", "reply")));
+
+        service.chat(request("second", history)).blockLast();
+
+        JsonNode messages = body(ollama.takeRequest()).get("messages");
+        assertThat(messages).extracting(m -> m.get("role").asString())
+                .containsExactly("system", "user", "assistant", "user");
+        assertThat(messages).extracting(m -> m.get("content").asString())
+                .containsExactly("be brief", "first", "reply", "second");
+    }
+
+    @Test
+    void rejectsAHistoryMessageWithAnUnknownRole() {
+        List<Message> history = new ArrayList<>(List.of(new Message("narrator", "once upon a time")));
+
+        assertThatThrownBy(() -> service.chat(request("hi", history)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("narrator");
+        assertThat(ollama.getRequestCount()).isZero();
+    }
+
+    @Test
+    void leavesThinkingInlineSoTheUiCanRenderIt() throws Exception {
+        enqueueStream();
+
+        service.chat(request("hi", new ArrayList<>())).blockLast();
+
+        assertThat(body(ollama.takeRequest()).has("think"))
+                .as("without a think flag Ollama keeps <think> tags in the content")
+                .isFalse();
     }
 
     @Test
@@ -162,6 +233,12 @@ class OllamaServiceTest {
         request.setPrompt(prompt);
         request.setMessages(history);
         return request;
+    }
+
+    private void enqueueSingleReply() throws IOException {
+        ollama.enqueue(new MockResponse()
+                .setHeader("Content-Type", "application/json")
+                .setBody(fixture("ollama/chat-reply.json")));
     }
 
     private void enqueueStream() throws IOException {

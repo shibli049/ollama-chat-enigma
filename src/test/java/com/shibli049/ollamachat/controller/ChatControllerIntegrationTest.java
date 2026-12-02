@@ -29,7 +29,7 @@ class ChatControllerIntegrationTest {
 
     @DynamicPropertySource
     static void ollamaUrl(DynamicPropertyRegistry registry) {
-        registry.add("ollama.base-url", () -> ollama.url("/").toString());
+        registry.add("spring.ai.ollama.base-url", () -> ollama.url("/").toString());
     }
 
     @AfterAll
