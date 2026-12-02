@@ -40,7 +40,7 @@ ESLint 8 with legacy config in `frontend/.eslintrc.cjs`: `@typescript-eslint` pa
 
 Ollama via Docker: `docker-compose up -d`, then `docker exec -it ollama ollama pull deepseek-r1:1.5b`.
 
-CI (`.github/workflows/ci.yml`) runs backend verify, frontend lint + coverage + build (which type-checks), then both mutation suites.
+CI (`.github/workflows/ci.yml`) runs backend verify, frontend lint + typecheck + coverage + build, then both mutation suites.
 
 ## Architecture
 
