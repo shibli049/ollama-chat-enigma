@@ -101,8 +101,6 @@ npm run test:mutation
 
 When a mutant survives, add a test that checks the behavior it changed. If the mutant only changes styling or text, or can't change behavior at all, mark the code with `// Stryker disable ... : <reason>` instead of writing a test that only pins the value.
 
-To check the model's answers themselves against a real Ollama, see [evals/README.md](evals/README.md). That suite is opt-in and never blocks a build.
-
 
 ## License
 
