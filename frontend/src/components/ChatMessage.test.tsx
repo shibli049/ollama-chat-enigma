@@ -50,7 +50,7 @@ describe('ChatMessage', () => {
     const { container } = render(
       <ChatMessage message={{ role: 'assistant', content: '```js\nconst a = 1;\nconst b = 2;\n```' }} />
     );
-    const code = container.querySelector('code.language-js');
+    const code = container.querySelector('code.language-js')!;
     const keywords = [...code.querySelectorAll('.token')].filter((t) => t.textContent === 'const');
     expect(keywords).toHaveLength(2);
     // Only the final newline is trimmed; the line break between statements stays.
@@ -65,7 +65,7 @@ describe('ChatMessage', () => {
 
   it('keeps inline code plain', () => {
     const { container } = render(<ChatMessage message={{ role: 'user', content: 'run `npm test`' }} />);
-    const code = container.querySelector('code');
+    const code = container.querySelector('code')!;
     expect(code.textContent).toBe('npm test');
     expect(code.className).toBe('');
   });

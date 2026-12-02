@@ -1,7 +1,8 @@
 import { renderHook, act } from '@testing-library/react';
 import { useMessages } from './useMessages';
+import type { Message } from '../types';
 
-const stored = () => JSON.parse(localStorage.getItem('chatMessages'));
+const stored = (): Message[] => JSON.parse(localStorage.getItem('chatMessages')!);
 
 describe('useMessages', () => {
   it('starts empty when nothing is stored', () => {

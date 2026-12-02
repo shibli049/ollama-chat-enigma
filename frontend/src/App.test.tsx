@@ -1,18 +1,21 @@
+import type { MouseEvent } from 'react';
+import type { Mock } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { confirmAlert } from 'react-confirm-alert';
 import App from './App';
+import type { Message } from './types';
 import { ollamaChunks, toNdjson, streamResponse } from './test/ollamaStream';
 
 vi.mock('react-confirm-alert', () => ({ confirmAlert: vi.fn() }));
 
-const sendMessage = async (text) => {
+const sendMessage = async (text: string) => {
   await userEvent.type(screen.getByPlaceholderText('Type your message here...'), text);
   await userEvent.click(screen.getByRole('button', { name: '' }));
 };
 
 describe('App', () => {
-  let fetchMock;
+  let fetchMock: Mock;
 
   beforeEach(() => {
     fetchMock = vi.fn();
@@ -35,7 +38,7 @@ describe('App', () => {
     expect(screen.getByText('Show reasoning')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Thinking...')).not.toBeInTheDocument());
 
-    const saved = JSON.parse(localStorage.getItem('chatMessages'));
+    const saved = JSON.parse(localStorage.getItem('chatMessages')!) as Message[];
     expect(saved.map((m) => m.role)).toEqual(['user', 'assistant']);
     expect(saved[1].content).toBe('<think>simple</think>Hello there!');
   });
@@ -65,7 +68,7 @@ describe('App', () => {
   });
 
   it('shows the thinking indicator while waiting', async () => {
-    let resolve;
+    let resolve!: (response: Response) => void;
     fetchMock.mockReturnValue(new Promise((r) => { resolve = r; }));
     render(<App />);
 
@@ -116,10 +119,10 @@ describe('App', () => {
     expect(await screen.findByText('old message')).toBeInTheDocument();
 
     await userEvent.click(screen.getByTitle('New Chat'));
-    const { buttons } = confirmAlert.mock.calls[0][0];
-    expect(buttons.map((b) => b.label)).toEqual(['Yes, start new chat!', 'No']);
+    const { buttons } = vi.mocked(confirmAlert).mock.calls[0][0];
+    expect(buttons!.map((b) => b.label)).toEqual(['Yes, start new chat!', 'No']);
 
-    act(() => buttons[0].onClick());
+    act(() => buttons![0].onClick!({} as MouseEvent<HTMLButtonElement>));
     await waitFor(() => expect(screen.queryByText('old message')).not.toBeInTheDocument());
     expect(localStorage.getItem('chatMessages')).toBeNull();
   });

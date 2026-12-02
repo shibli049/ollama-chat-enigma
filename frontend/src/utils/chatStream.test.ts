@@ -1,8 +1,8 @@
 import { readChatStream } from './chatStream';
 import { ollamaChunks, toNdjson, streamResponse } from '../test/ollamaStream';
 
-const collect = async (response) => {
-  const parts = [];
+const collect = async (response: Response) => {
+  const parts: string[] = [];
   await readChatStream(response, (c) => parts.push(c));
   return parts;
 };

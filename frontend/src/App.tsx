@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type SyntheticEvent } from 'react';
 import { confirmAlert } from 'react-confirm-alert';
 import 'react-confirm-alert/src/react-confirm-alert.css';
 import './custom-react-confirm-alert.css';
@@ -8,10 +8,11 @@ import { ChatInput } from './components/ChatInput';
 import { useMessages } from './hooks/useMessages';
 import { useDarkMode } from './hooks/useDarkMode';
 import { readChatStream } from './utils/chatStream';
+import type { Message } from './types';
 
 function App() {
   const [input, setInput] = useState('');
-  const messagesEndRef = useRef(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
   const { messages, setMessages, isLoading, setIsLoading, addMessage, clearMessages } = useMessages();
   const [isDark, setIsDark] = useDarkMode();
 
@@ -24,16 +25,16 @@ function App() {
     scrollToBottom();
   }, [messages]);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: SyntheticEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
 
-    const userMessage = { role: 'user', content: input, timestamp: Date.now() };
+    const userMessage: Message = { role: 'user', content: input, timestamp: Date.now() };
     addMessage(userMessage);
     setInput('');
     setIsLoading(true);
 
-    let assistantMessage = { role: 'assistant', content: '', timestamp: Date.now() };
+    let assistantMessage: Message = { role: 'assistant', content: '', timestamp: Date.now() };
     setMessages(prev => [...prev, assistantMessage]);
 
     try {

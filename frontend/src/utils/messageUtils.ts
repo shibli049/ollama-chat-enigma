@@ -1,4 +1,9 @@
-export const parseMessage = (content) => {
+export interface ParsedMessage {
+  reasoning: string;
+  answer: string;
+}
+
+export const parseMessage = (content: string): ParsedMessage => {
   const thinkRegex = /<think>(.*?)<\/think>/s;
   const match = content.match(thinkRegex);
   if (match) {
