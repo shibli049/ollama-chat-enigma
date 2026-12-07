@@ -5,6 +5,13 @@ import tools.jackson.databind.ObjectMapper;
 import com.shibli049.ollamachat.model.ChatRequest;
 import com.shibli049.ollamachat.model.ChatResponse;
 import com.shibli049.ollamachat.model.Message;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.DefaultSessionService;
+import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionService;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -22,8 +29,8 @@ import reactor.test.StepVerifier;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,6 +40,7 @@ class OllamaServiceTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private MockWebServer ollama;
+    private SessionService sessions;
     private OllamaService service;
 
     @BeforeEach
@@ -44,7 +52,11 @@ class OllamaServiceTest {
                 .ollamaApi(api)
                 .options(OllamaChatOptions.builder().model("default-model").build())
                 .build();
-        service = new OllamaService(chatModel);
+        sessions = DefaultSessionService.builder()
+                .sessionRepository(InMemorySessionRepository.builder().build())
+                .allowSystemMessages(true)
+                .build();
+        service = new OllamaService(chatModel, sessions);
     }
 
     @AfterEach
@@ -52,11 +64,14 @@ class OllamaServiceTest {
         ollama.shutdown();
     }
 
+    private static final String ID = "3f2c1b9e-8a4d-4c6e-9b1a-0d2e5f7a8c90";
+    private static final String OTHER_ID = "7d9e2a41-5b3c-4f8d-a6e0-1c2b3d4e5f60";
+
     @Test
     void streamsEveryChunkFromOllama() throws Exception {
         enqueueStream();
 
-        StepVerifier.create(service.chat(request("Hi", new ArrayList<>())))
+        StepVerifier.create(service.chat(request(ID, "Hi")))
                 .assertNext(r -> assertThat(r.getMessage().getContent()).isEqualTo("<think>simple"))
                 .assertNext(r -> assertThat(r.getMessage().getContent()).isEqualTo("</think>Hello"))
                 .assertNext(r -> assertThat(r.getMessage().getContent()).isEqualTo(" there!"))
@@ -68,72 +83,86 @@ class OllamaServiceTest {
     }
 
     @Test
-    void postsHistoryWithPromptAppendedOnce() throws Exception {
+    void storesThePromptAndTheWholeStreamedReply() throws Exception {
         enqueueStream();
-        List<Message> history = new ArrayList<>(List.of(
-                new Message("user", "first"),
-                new Message("assistant", "reply")));
 
-        service.chat(request("second", history)).blockLast();
+        service.chat(request(ID, "Hi")).blockLast();
 
-        RecordedRequest recorded = ollama.takeRequest();
-        assertThat(recorded.getPath()).isEqualTo("/api/chat");
-        JsonNode sent = body(recorded);
-        JsonNode messages = sent.get("messages");
-        assertThat(messages).hasSize(3);
-        assertThat(messages.get(2).get("role").asString()).isEqualTo("user");
-        assertThat(messages.get(2).get("content").asString()).isEqualTo("second");
+        assertThat(service.history(ID)).containsExactly(
+                new Message("user", "Hi"),
+                new Message("assistant", "<think>simple</think>Hello there!"));
+    }
+
+    @Test
+    void sendsTheStoredConversationBeforeThePrompt() throws Exception {
+        enqueueStream();
+        enqueueStream();
+        service.chat(request(ID, "first")).blockLast();
+        ollama.takeRequest();
+
+        service.chat(request(ID, "second")).blockLast();
+
+        JsonNode sent = body(ollama.takeRequest());
+        assertThat(sent.get("messages")).extracting(m -> m.get("role").asString())
+                .containsExactly("user", "assistant", "user");
+        assertThat(sent.get("messages")).extracting(m -> m.get("content").asString())
+                .containsExactly("first", "<think>simple</think>Hello there!", "second");
         assertThat(sent.get("model").asString()).isEqualTo("deepseek-r1:1.5b");
         assertThat(sent.get("stream").asBoolean()).isTrue();
         assertThat(sent.has("prompt")).as("prompt is folded into messages, not sent to Ollama").isFalse();
     }
 
     @Test
-    void doesNotMutateCallersHistory() throws Exception {
+    void keepsConversationsApart() throws Exception {
         enqueueStream();
-        List<Message> history = new ArrayList<>(List.of(new Message("user", "first")));
+        enqueueStream();
+        service.chat(request(ID, "mine")).blockLast();
+        ollama.takeRequest();
 
-        service.chat(request("second", history)).blockLast();
+        service.chat(request(OTHER_ID, "yours")).blockLast();
 
-        assertThat(history).hasSize(1);
+        JsonNode messages = body(ollama.takeRequest()).get("messages");
+        assertThat(messages).hasSize(1);
+        assertThat(messages.get(0).get("content").asString()).isEqualTo("yours");
+        assertThat(service.history(ID)).extracting(Message::getContent).first().isEqualTo("mine");
     }
 
     @Test
-    void keepsOnlyTheMostRecentHistory() throws Exception {
+    void treatsAnUppercaseIdAsTheSameConversation() throws Exception {
         enqueueStream();
-        List<Message> history = new ArrayList<>();
-        IntStream.range(0, 150).forEach(i -> history.add(new Message("user", "m" + i)));
 
-        service.chat(request("latest", history)).blockLast();
+        service.chat(request(ID.toUpperCase(), "Hi")).blockLast();
 
-        JsonNode messages = body(ollama.takeRequest()).get("messages");
-        assertThat(messages).hasSize(OllamaService.MAX_HISTORY_SIZE + 1);
-        assertThat(messages.get(0).get("content").asString()).isEqualTo("m50");
-        assertThat(messages.get(messages.size() - 1).get("content").asString()).isEqualTo("latest");
+        assertThat(service.history(ID)).hasSize(2);
     }
 
-    @ParameterizedTest(name = "{0} history messages -> keeps {1}, oldest kept m{2}")
+    // Stored messages alternate user (even) and assistant (odd). The window never starts
+    // on an assistant reply: it reaches back to that reply's user turn, so 101 stored
+    // messages still send all 101.
+    @ParameterizedTest(name = "{0} stored messages -> sends {1}, oldest sent m{2}")
     @CsvSource({
             "99, 99, 0",
             "100, 100, 0",
-            "101, 100, 1",
+            "101, 101, 0",
+            "102, 100, 2",
+            "150, 100, 50",
     })
-    void trimsHistoryExactlyAtTheLimit(int historySize, int kept, int oldestKept) throws Exception {
+    void sendsOnlyTheMostRecentStoredMessages(int stored, int sent, int oldestSent) throws Exception {
+        storeMessages(stored);
         enqueueStream();
-        List<Message> history = new ArrayList<>();
-        IntStream.range(0, historySize).forEach(i -> history.add(new Message("user", "m" + i)));
 
-        service.chat(request("latest", history)).blockLast();
+        service.chat(request(ID, "latest")).blockLast();
 
         JsonNode messages = body(ollama.takeRequest()).get("messages");
-        assertThat(messages).hasSize(kept + 1);
-        assertThat(messages.get(0).get("content").asString()).isEqualTo("m" + oldestKept);
+        assertThat(messages).hasSize(sent + 1);
+        assertThat(messages.get(0).get("content").asString()).isEqualTo("m" + oldestSent);
+        assertThat(messages.get(messages.size() - 1).get("content").asString()).isEqualTo("latest");
     }
 
     @Test
     void forwardsTheRequestedModelAndStreamFlag() throws Exception {
         enqueueSingleReply();
-        ChatRequest request = request("hi", new ArrayList<>());
+        ChatRequest request = request(ID, "hi");
         request.setModel("qwen2.5-coder:1.5b");
         request.setStream(false);
 
@@ -145,9 +174,9 @@ class OllamaServiceTest {
     }
 
     @Test
-    void returnsOneCompleteResponse_whenStreamingIsOff() throws Exception {
+    void returnsAndStoresOneCompleteResponse_whenStreamingIsOff() throws Exception {
         enqueueSingleReply();
-        ChatRequest request = request("hi", new ArrayList<>());
+        ChatRequest request = request(ID, "hi");
         request.setStream(false);
 
         StepVerifier.create(service.chat(request))
@@ -158,50 +187,25 @@ class OllamaServiceTest {
                     assertThat(r.isDone()).isTrue();
                 })
                 .verifyComplete();
+        assertThat(service.history(ID)).extracting(Message::getContent)
+                .containsExactly("hi", "<think>simple</think>Hello there!");
     }
 
     @Test
     void marksEveryStreamedChunkAsAssistantAndOnlyTheLastAsDone() throws Exception {
         enqueueStream();
 
-        List<ChatResponse> chunks = service.chat(request("Hi", new ArrayList<>())).collectList().block();
+        List<ChatResponse> chunks = service.chat(request(ID, "Hi")).collectList().block();
 
         assertThat(chunks).extracting(r -> r.getMessage().getRole()).containsOnly("assistant");
         assertThat(chunks).extracting(ChatResponse::isDone).containsExactly(false, false, false, true);
     }
 
     @Test
-    void keepsEachHistoryMessageRole() throws Exception {
-        enqueueStream();
-        List<Message> history = new ArrayList<>(List.of(
-                new Message("system", "be brief"),
-                new Message("user", "first"),
-                new Message("assistant", "reply")));
-
-        service.chat(request("second", history)).blockLast();
-
-        JsonNode messages = body(ollama.takeRequest()).get("messages");
-        assertThat(messages).extracting(m -> m.get("role").asString())
-                .containsExactly("system", "user", "assistant", "user");
-        assertThat(messages).extracting(m -> m.get("content").asString())
-                .containsExactly("be brief", "first", "reply", "second");
-    }
-
-    @Test
-    void rejectsAHistoryMessageWithAnUnknownRole() {
-        List<Message> history = new ArrayList<>(List.of(new Message("narrator", "once upon a time")));
-
-        assertThatThrownBy(() -> service.chat(request("hi", history)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("narrator");
-        assertThat(ollama.getRequestCount()).isZero();
-    }
-
-    @Test
     void leavesThinkingInlineSoTheUiCanRenderIt() throws Exception {
         enqueueStream();
 
-        service.chat(request("hi", new ArrayList<>())).blockLast();
+        service.chat(request(ID, "hi")).blockLast();
 
         assertThat(body(ollama.takeRequest()).has("think"))
                 .as("without a think flag Ollama keeps <think> tags in the content")
@@ -209,29 +213,68 @@ class OllamaServiceTest {
     }
 
     @Test
-    void treatsMissingHistoryAsEmpty() throws Exception {
-        enqueueStream();
-
-        service.chat(request("hello", null)).blockLast();
-
-        JsonNode messages = body(ollama.takeRequest()).get("messages");
-        assertThat(messages).hasSize(1);
-        assertThat(messages.get(0).get("content").asString()).isEqualTo("hello");
-    }
-
-    @Test
     void propagatesOllamaErrors() {
         ollama.enqueue(new MockResponse().setResponseCode(500).setBody("{\"error\":\"model not found\"}"));
 
-        StepVerifier.create(service.chat(request("hi", new ArrayList<>())))
+        StepVerifier.create(service.chat(request(ID, "hi")))
                 .expectError(WebClientResponseException.InternalServerError.class)
                 .verify();
     }
 
-    private ChatRequest request(String prompt, List<Message> history) {
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "not-a-uuid", "''"}, nullValues = "NULL")
+    void rejectsAMissingOrMalformedConversationId(String conversationId) {
+        assertThatThrownBy(() -> service.chat(request(conversationId, "hi")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.history(conversationId)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.delete(conversationId)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(ollama.getRequestCount()).isZero();
+    }
+
+    @Test
+    void namesTheMissingConversationId() {
+        assertThatThrownBy(() -> service.chat(request(null, "hi")))
+                .hasMessage("conversationId is required");
+    }
+
+    @Test
+    void hasNoHistoryForAnUnknownConversation() {
+        assertThat(service.history(UUID.randomUUID().toString())).isEmpty();
+    }
+
+    @Test
+    void leavesSystemMessagesOutOfTheHistory() {
+        sessions.create(CreateSessionRequest.builder().id(ID).build());
+        sessions.appendMessage(ID, new SystemMessage("be brief"));
+        sessions.appendMessage(ID, new UserMessage("hi"));
+        sessions.appendMessage(ID, new AssistantMessage("hello"));
+
+        assertThat(service.history(ID)).containsExactly(
+                new Message("user", "hi"),
+                new Message("assistant", "hello"));
+    }
+
+    @Test
+    void deletesAConversation() throws Exception {
+        enqueueStream();
+        service.chat(request(ID, "Hi")).blockLast();
+
+        service.delete(ID.toUpperCase());
+
+        assertThat(service.history(ID)).isEmpty();
+        assertThat(sessions.findById(ID)).isNull();
+    }
+
+    private void storeMessages(int count) {
+        sessions.create(CreateSessionRequest.builder().id(ID).build());
+        IntStream.range(0, count).forEach(i -> sessions.appendMessage(ID,
+                i % 2 == 0 ? new UserMessage("m" + i) : new AssistantMessage("m" + i)));
+    }
+
+    private ChatRequest request(String conversationId, String prompt) {
         ChatRequest request = new ChatRequest();
+        request.setConversationId(conversationId);
         request.setPrompt(prompt);
-        request.setMessages(history);
         return request;
     }
 
