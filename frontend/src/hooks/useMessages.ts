@@ -1,32 +1,53 @@
 import { useState, useEffect } from 'react';
 import type { Message } from '../types';
+import { deleteConversation, fetchHistory } from '../utils/chatApi';
+
+export const CONVERSATION_KEY = 'conversationId';
+
+const startConversation = () => {
+  const id = crypto.randomUUID();
+  localStorage.setItem(CONVERSATION_KEY, id);
+  return id;
+};
+
+const currentConversation = () => localStorage.getItem(CONVERSATION_KEY) ?? startConversation();
 
 export const useMessages = () => {
+  const [conversationId, setConversationId] = useState(currentConversation);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Stryker disable ArrayDeclaration: any constant dependency list still runs once on mount
+  // The backend stores the conversation; show it again after a reload. History goes
+  // before anything sent while it loaded.
   useEffect(() => {
-    const storedMessages = localStorage.getItem('chatMessages');
-    if (storedMessages) setMessages(JSON.parse(storedMessages));
-  }, []);
-  // Stryker restore ArrayDeclaration
+    let current = true;
+    // Stryker disable StringLiteral: log label only
+    fetchHistory(conversationId)
+      .then((history) => {
+        if (current) setMessages((prev) => [...history, ...prev]);
+      })
+      .catch((error) => console.error('Could not load chat history:', error));
+    // Stryker restore StringLiteral
+    return () => {
+      current = false;
+    };
+  }, [conversationId]);
 
   const addMessage = (message: Message) => {
-    if (!message.timestamp) {
-      message.timestamp = Date.now();
-    }
-    const updatedMessages = [...messages, message].sort((a, b) => a.timestamp! - b.timestamp!);
-    setMessages(updatedMessages);
-    localStorage.setItem('chatMessages', JSON.stringify(updatedMessages));
+    setMessages((prev) => [...prev, message]);
   };
 
   const clearMessages = () => {
+    // Stryker disable StringLiteral: log label only
+    deleteConversation(conversationId)
+      .catch((error) => console.error('Could not delete chat:', error));
+    // Stryker restore StringLiteral
+    setConversationId(startConversation());
     setMessages([]);
-    localStorage.removeItem('chatMessages');
   };
 
   return {
+    conversationId,
     messages,
     setMessages,
     isLoading,
