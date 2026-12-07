@@ -13,7 +13,7 @@ import type { Message } from './types';
 function App() {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { messages, setMessages, isLoading, setIsLoading, addMessage, clearMessages } = useMessages();
+  const { conversationId, messages, setMessages, isLoading, setIsLoading, addMessage, clearMessages } = useMessages();
   const [isDark, setIsDark] = useDarkMode();
 
   const scrollToBottom = () => {
@@ -29,37 +29,26 @@ function App() {
     e.preventDefault();
     if (!input.trim()) return;
 
-    const userMessage: Message = { role: 'user', content: input, timestamp: Date.now() };
+    const userMessage: Message = { role: 'user', content: input };
     addMessage(userMessage);
     setInput('');
     setIsLoading(true);
 
-    let assistantMessage: Message = { role: 'assistant', content: '', timestamp: Date.now() };
+    // Stryker disable next-line StringLiteral: every role but 'user' renders as the model's reply
+    let assistantMessage: Message = { role: 'assistant', content: '' };
     setMessages(prev => [...prev, assistantMessage]);
 
     try {
-      // Prior history only: the backend appends the prompt as the new user turn.
-      const chatHistory = messages.map(msg => ({
-        role: msg.role,
-        content: msg.content
-      }));
-
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: input,
-          messages: chatHistory
-        }),
+        // The backend keeps the conversation: send only its id and the new prompt.
+        body: JSON.stringify({ conversationId, prompt: input }),
       });
 
       await readChatStream(response, (content) => {
         assistantMessage = { ...assistantMessage, content: assistantMessage.content + content };
-        setMessages(prev => {
-          const updated = prev.map((msg, i) => i === prev.length - 1 ? assistantMessage : msg);
-          localStorage.setItem('chatMessages', JSON.stringify(updated));
-          return updated;
-        });
+        setMessages(prev => prev.map((msg, i) => i === prev.length - 1 ? assistantMessage : msg));
       });
     } catch (error) {
       // Stryker disable next-line StringLiteral: log label only
