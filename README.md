@@ -9,7 +9,7 @@ A modern chat application built with Spring Boot and React, featuring a clean UI
 - 🎨 Clean and modern UI using Tailwind CSS
 - 📝 New chat creation
 - 🗂️ Multiple Chat history (Maybe, Coming Soon)
-- 💾 Stores 100 messages per chat for context-aware responses
+- 💾 Chats are stored in PostgreSQL and survive reloads; the last 100 messages are sent as context
 
 ## Tech Stack
 
@@ -21,7 +21,8 @@ A modern chat application built with Spring Boot and React, featuring a clean UI
 
 ### Backend
 - Spring Boot
-- WebSocket
+- Spring AI (Ollama, session memory)
+- PostgreSQL
 - Java 21
 
 ## Disclaimer
@@ -38,6 +39,7 @@ Please note: The current UI is not fully responsive and is provided as a proof-o
 - Maven
 - Ollama (for local LLM support)
 - Deepseek-r1:1.5 model installed in Ollama
+- PostgreSQL (or Docker to run it from `docker-compose.yml`)
 
 ### Before Running
 1. Install Ollama from https://ollama.com/
@@ -53,6 +55,11 @@ docker-compose up -d
 ```bash
 docker exec -it ollama ollama pull deepseek-r1:1.5b
 ```
+5. Start PostgreSQL, which stores the chats. With Docker Compose, start only the database if Ollama runs on the host:
+```bash
+docker-compose up -d postgres
+```
+The backend connects to `jdbc:postgresql://localhost:5432/ollamachat` as `ollamachat`/`ollamachat`, matching the Compose service. Set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` to use another database. Spring AI creates its tables on startup.
 
 
 ### Running the Application
@@ -73,7 +80,7 @@ The application will be available at `http://localhost:5173`
 
 ## Testing
 
-Tests don't need Ollama. The backend replays recorded Ollama NDJSON from a stub HTTP server (OkHttp `MockWebServer`). The frontend mocks `fetch` with a streamed response. Both builds fail if coverage drops below 80%.
+Tests don't need Ollama. The backend replays recorded Ollama NDJSON from a stub HTTP server (OkHttp `MockWebServer`). Backend tests that start the application run PostgreSQL with Testcontainers, so they need Docker. The frontend mocks `fetch` with a streamed response. Both builds fail if coverage drops below 80%.
 
 ```bash
 # Backend: JUnit + JaCoCo gate (80% line and branch); report in target/site/jacoco
