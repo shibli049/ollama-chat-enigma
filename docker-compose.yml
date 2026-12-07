@@ -11,5 +11,19 @@ services:
     environment:
       - OLLAMA_HOST=0.0.0.0:11434  # Allows external access if needed
 
+  postgres:
+    image: postgres:17-alpine
+    container_name: ollamachat-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=ollamachat
+      - POSTGRES_USER=ollamachat
+      - POSTGRES_PASSWORD=ollamachat  # local development only
+    volumes:
+      - postgres_data:/var/lib/postgresql/data  # Persistent storage for chat history
+
 volumes:
   ollama_data:
+  postgres_data:
